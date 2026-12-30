@@ -1,20 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
-import Header from "./components/Header.jsx";
-import Hero from "./components/Hero.jsx";
 import ScrollProgress from "./components/ScrollProgress.jsx";
-import TechTape from "./components/TechTape.jsx";
+import Navigation from "./components/Navigation.jsx";
+import Hero from "./components/Hero.jsx";
 import ProjectsSection from "./components/ProjectsSection.jsx";
 import About from "./components/About.jsx";
 import Contact from "./components/Contact.jsx";
-import Footer from "./components/Footer.jsx";
 import { getProfile, getRepos } from "./api.js";
 import {
   profile as staticProfile,
   excludedRepos,
   privateProjects,
   projectOverrides,
-  toolkitTape,
-  signoffTape,
+  footer,
 } from "./content.js";
 
 const OWN_README_REPO = staticProfile.githubUsername.toLowerCase();
@@ -26,12 +23,13 @@ function enrichRepo(repo) {
 
   return {
     ...repo,
-    description: repo.description || override.description || null,
-    topics: repo.topics && repo.topics.length > 0 ? repo.topics : override.topics ?? [],
+    description: override.description || repo.description || null,
+    topics: override.topics && override.topics.length > 0 ? override.topics : repo.topics ?? [],
   };
 }
 
 export default function App() {
+  const [navMode, setNavMode] = useState("top"); // "top" | "sidebar"
   const [liveStats, setLiveStats] = useState(null);
   const [repoStatus, setRepoStatus] = useState("loading");
   const [repos, setRepos] = useState(privateProjects);
@@ -43,13 +41,16 @@ export default function App() {
     setRetryToken((n) => n + 1);
   }, []);
 
+  const handleExpandNav = useCallback(() => setNavMode("sidebar"), []);
+  const handleCollapseNav = useCallback(() => setNavMode("top"), []);
+
   useEffect(() => {
     const controller = new AbortController();
 
     getProfile({ signal: controller.signal })
       .then(({ data }) => setLiveStats(data))
       .catch(() => {
-        /* Hero still renders fine without live stats. */
+        /* Layout renders cleanly even if live stats are unavailable. */
       });
 
     return () => controller.abort();
@@ -78,22 +79,42 @@ export default function App() {
 
   return (
     <>
+      <a className="skip-link" href="#main-content">
+        Skip to main content
+      </a>
       <ScrollProgress />
-      <Header />
-      <main>
-        <Hero liveStats={liveStats} />
-        <TechTape items={toolkitTape} />
-        <ProjectsSection
-          status={repoStatus}
-          projects={repos}
-          isStale={isStale}
-          onRetry={handleRetryRepos}
+      <div className="app-shell" data-nav-mode={navMode}>
+        <Navigation
+          navMode={navMode}
+          onExpand={handleExpandNav}
+          onCollapse={handleCollapseNav}
+          liveStats={liveStats}
         />
-        <About />
-        <Contact />
-        <TechTape items={signoffTape} reverse />
-      </main>
-      <Footer />
+        <main id="main-content" className="main-pane">
+          <Hero liveStats={liveStats} />
+          <ProjectsSection
+            status={repoStatus}
+            projects={repos}
+            isStale={isStale}
+            onRetry={handleRetryRepos}
+          />
+          <About />
+          <Contact />
+          <footer className="colophon">
+            <div className="container colophon__inner">
+              <span>
+                {staticProfile.name} · {new Date().getFullYear()}
+              </span>
+              <span>
+                {liveStats
+                  ? `${liveStats.publicRepos} public repos · ${liveStats.followers} followers · `
+                  : ""}
+                {footer.note}
+              </span>
+            </div>
+          </footer>
+        </main>
+      </div>
     </>
   );
 }
